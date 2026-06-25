@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { db } from "@/lib/firebase";
+import { collection, onSnapshot, doc, query, where } from "firebase/firestore";
+import { Criterion, StudentScore, calculateSMART, SmartResult } from "@/utils/smart";
+import CertificateModal from "@/components/CertificateModal";
+import StudentReportModal from "@/components/StudentReportModal";
+import { usePeriod } from "@/context/PeriodContext";
+import { useAuth } from "@/hooks/useAuth";
+import Link from "next/link";
+import Pagination from "@/components/Pagination";
+
+export default function GuruRanking() {
+  const { userData } = useAuth();
+  const teacherClass = userData?.kelas || "";
+  const teacherName = userData?.name || "Guru";
+  const teacherSignature = userData?.signatureUrl || "";
+
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
+  const [scores, setScores] = useState<(StudentScore & { kelas?: string })[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { selectedPeriod } = usePeriod();
+  const [settings, setSettings] = useState({ schoolName: "", academicYear: "", tahunPelajaran: "", semester: "" });
+  const [studentMap, setStudentMap] = useState<Record<string, string>>({});
+
+  const [certModal, setCertModal] = useState<{ open: boolean, student: any }>({ open: false, student: null });
+  const [reportModal, setReportModal] = useState<{ open: boolean, student: any }>({ open: false, student: null });
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 10;
+
+  // 1. Static Listeners (Settings, Criteria, Users Mapping)
+  useEffect(() => {
+    const unsubSettings = onSnapshot(doc(db, "settings", "general"), (snap) => {
+      if (snap.exists()) setSettings(snap.data() as any);
+    });
+
+    const unsubC = onSnapshot(collection(db, "criteria"), (snap) => {
+      setCriteria(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Criterion[]);
+    });
+
+    const qStudents = query(collection(db, "users"), where("role", "==", "siswa"), where("kelas", "==", teacherClass));
+    const unsubU = onSnapshot(qStudents, (uSnap) => {
+      const sMap: Record<string, string> = {};
+      uSnap.docs.forEach(d => {
+        const data = d.data();
+        sMap[d.id] = data.kelas || "Tanpa Kelas";
+      });
+      setStudentMap(sMap);
+    });
+
+    return () => { unsubSettings(); unsubC(); unsubU(); };
+  }, [teacherClass]);
+
+  useEffect(() => {
+    if (!selectedPeriod.tahunPelajaran) return;
+    
+    const unsubS = onSnapshot(collection(db, "scores"), (sSnap) => {
+      const allScores = sSnap.docs.map(d => d.data() as StudentScore);
+      const currentScores = allScores.filter(s => 
+        (!s.tahunPelajaran) || 
+        (s.tahunPelajaran === selectedPeriod.tahunPelajaran && s.semester === selectedPeriod.semester)
+      );
+      setScores(currentScores);
+      setLoading(false);
+    });
+
+    return () => unsubS();
+  }, [selectedPeriod]);
+
+  // 3. Calculation & Deduplication Logic
+  const processedScores = scores.reduce((acc, curr) => {
+    // Deduplicate: If student already exists, keep the most recently updated one
+    const existing = acc.find(s => s.studentId === curr.studentId);
+    if (!existing) {
+      acc.push({ ...curr, kelas: studentMap[curr.studentId] || curr.kelas || "Tanpa Kelas" });
+    } else {
+      const existingTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+      const currTime = curr.updatedAt ? new Date(curr.updatedAt).getTime() : 0;
+      if (currTime > existingTime) {
+        const idx = acc.indexOf(existing);
+        acc[idx] = { ...curr, kelas: studentMap[curr.studentId] || curr.kelas || "Tanpa Kelas" };
+      }
+    }
+    return acc;
+  }, [] as (StudentScore & { kelas: string })[]);
+
+  const filteredScores = processedScores.filter(s => s.kelas === teacherClass && studentMap[s.studentId]);
+
+  const results: SmartResult[] = calculateSMART(criteria, filteredScores);
+
+  const totalPages = Math.ceil(results.length / ITEMS_PER_PAGE);
+  const paginatedResults = results.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
+  const medalIcon = (i: number) => i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}`;
+
+  if (!teacherClass) {
+    return (
+      <div className="fade-in space-y-6">
+        <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-rose-700 text-sm font-medium">
+          ⚠️ Anda belum ditetapkan ke kelas manapun. Hubungi Admin untuk mengatur Kelas Anda.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <div className="fade-in space-y-6">
+        <div className="flex justify-between items-start sm:items-center flex-col sm:flex-row gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">🏆 Hasil Ranking SMART</h1>
+            <p className="text-slate-500 text-sm">Peringkat lengkap siswa di kelas Anda</p>
+          </div>
+        </div>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 no-print">
+          <div className="flex items-center gap-3 ml-auto">
+            <div className="text-right hidden sm:block">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Menampilkan data</p>
+              <p className="text-sm font-black text-blue-600">Kelas {teacherClass}</p>
+            </div>
+            <button onClick={() => window.print()} className="btn-secondary flex items-center gap-2 shadow-sm py-2.5 px-6 border border-slate-200">
+              <span>🖨️</span> Cetak Laporan
+            </button>
+          </div>
+        </div>
+
+        {/* List */}
+        {loading ? (
+          <div className="flex justify-center items-center h-64">
+            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : (
+          <div className="glass-card overflow-x-auto print:shadow-none print:border-none">
+            <table className="w-full text-left border-collapse whitespace-nowrap">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 tracking-wider">
+                  <th className="p-4">Rank</th>
+                  <th className="p-4">Nama Siswa</th>
+                  <th className="p-4 text-center">Kelas</th>
+                  <th className="p-4 text-right text-slate-700 font-bold">Skor Akhir</th>
+                  <th className="p-4 text-center no-print">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedResults.map((r, localIdx) => {
+                  const idx = (currentPage - 1) * ITEMS_PER_PAGE + localIdx;
+                  return (
+                    <tr key={r.studentId}
+                      className={`border-b border-slate-100 transition-colors hover:bg-slate-50/50 ${idx === 0 ? "bg-amber-50/30" : ""}`}>
+                      <td className="p-4 text-xl font-black">{medalIcon(idx)}</td>
+                      <td className="p-4">
+                      <p className="font-bold text-slate-800">{r.studentName}</p>
+                      <p className="text-[10px] text-slate-400 no-print">{r.studentId}</p>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                        {teacherClass}
+                      </span>
+                    </td>
+                    <td className="p-4 text-right">
+                      <span className={`inline-block px-4 py-1.5 rounded-xl text-white font-black text-sm shadow-md
+                        ${idx === 0 ? "bg-gradient-to-br from-yellow-400 to-amber-600" :
+                          idx === 1 ? "bg-gradient-to-br from-slate-400 to-slate-600" :
+                          idx === 2 ? "bg-gradient-to-br from-orange-400 to-amber-700" :
+                          "bg-gradient-to-br from-blue-500 to-indigo-600"}`}>
+                        {r.finalScore.toFixed(4)}
+                      </span>
+                    </td>
+                    <td className="p-4 text-center no-print">
+                        <div className="flex flex-col gap-2 scale-90">
+                          {idx < 3 && (
+                            <button 
+                              onClick={() => setCertModal({ open: true, student: r })}
+                              className="text-[9px] font-black uppercase tracking-widest bg-white border-2 border-amber-200 text-amber-600 px-3 py-1.5 rounded-xl hover:bg-amber-400 hover:text-white transition-all shadow-sm"
+                            >
+                              📜 Piagam
+                            </button>
+                          )}
+                          <button 
+                            onClick={() => setReportModal({ open: true, student: r })}
+                            className="text-[9px] font-black uppercase tracking-widest bg-white border-2 border-blue-100 text-blue-600 px-3 py-1.5 rounded-xl hover:bg-blue-500 hover:text-white transition-all shadow-sm"
+                          >
+                            📊 Raport SPK
+                          </button>
+                        </div>
+                    </td>
+                  </tr>
+                )})}
+                {paginatedResults.length === 0 && (
+                   <tr>
+                     <td colSpan={5} className="p-10 text-center text-slate-400">Belum ada data nilai di kelas ini.</td>
+                   </tr>
+                )}
+              </tbody>
+            </table>
+            <Pagination 
+              currentPage={currentPage} 
+              totalPages={totalPages} 
+              onPageChange={setCurrentPage} 
+            />
+          </div>
+        )}
+      </div>
+
+      {certModal.student && (
+        <CertificateModal
+          isOpen={certModal.open}
+          onClose={() => setCertModal({ open: false, student: null })}
+          studentData={{
+            name: certModal.student.studentName,
+            rank: results.findIndex(r => r.studentId === certModal.student.studentId) + 1,
+            score: certModal.student.finalScore,
+            className: teacherClass,
+            homeroomTeacher: {
+              name: teacherName,
+              signatureUrl: teacherSignature
+            }
+          }}
+          settings={settings as any}
+        />
+      )}
+
+      {reportModal.student && (
+        <StudentReportModal
+          isOpen={reportModal.open}
+          onClose={() => setReportModal({ open: false, student: null })}
+          studentId={reportModal.student.studentId}
+          studentName={reportModal.student.studentName}
+          scores={processedScores.find(s => s.studentId === reportModal.student.studentId)?.scores || {}}
+          criteria={criteria}
+          settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester }}
+          rank={results.findIndex(r => r.studentId === reportModal.student.studentId) + 1}
+          totalStudents={results.length}
+          homeroomTeacherName={teacherName}
+          teacherSignatureUrl={teacherSignature}
+        />
+      )}
+
+    </div>
+  );
+}
