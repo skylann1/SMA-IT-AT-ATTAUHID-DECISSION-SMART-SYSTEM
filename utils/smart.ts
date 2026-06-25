@@ -24,6 +24,7 @@ export type StudentAssessment = StudentScore;
 export interface SmartResult {
   studentId: string;
   studentName: string;
+  kelas?: string;
   utilities: Record<string, number>;
   finalScore: number;
   rank?: number;

@@ -15,6 +15,7 @@ interface StudentReportModalProps {
   settings: {
     schoolName: string;
     academicYear: string;
+    tahunPelajaran?: string;
     semester: string;
   };
   rank?: number;
@@ -159,7 +160,7 @@ export default function StudentReportModal({
   };
 
   const totalWeight = criteria.reduce((s, c) => s + c.weight, 0);
-  const resultsCalc = calculateSMART(criteria, [{ studentId, studentName, scores: rawScores }]);
+  const resultsCalc = calculateSMART(criteria, [{ studentId, studentName, scores: rawScores, tahunPelajaran: settings.tahunPelajaran || "", semester: settings.semester }]);
   const result = resultsCalc[0];
 
   // AI-Driven Recommendations 

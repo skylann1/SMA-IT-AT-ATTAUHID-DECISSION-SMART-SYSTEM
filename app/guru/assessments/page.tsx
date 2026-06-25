@@ -10,7 +10,7 @@ export default function AssessmentsManagement() {
   const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [formData, setFormData] = useState<StudentAssessment>({ studentId: "", studentName: "", scores: {} });
+  const [formData, setFormData] = useState<StudentAssessment>({ studentId: "", studentName: "", scores: {}, tahunPelajaran: "", semester: "" } as any);
   const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export default function AssessmentsManagement() {
   const openAddModal = () => {
     const initialScores: Record<string, number> = {};
     criteria.forEach(c => initialScores[c.id] = 0);
-    setFormData({ studentId: "", studentName: "", scores: initialScores });
+    setFormData({ studentId: "", studentName: "", scores: initialScores, tahunPelajaran: "", semester: "" } as any);
     setIsEditing(false);
     setShowModal(true);
   };

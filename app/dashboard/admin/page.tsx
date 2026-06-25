@@ -32,12 +32,12 @@ export default function AdminOverview() {
     });
 
     const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const all = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+      const all = snap.docs.map(d => ({ uid: d.id, ...d.data() } as any));
       setUsers(all);
       setUsersCount({
         total: all.length,
-        guru: all.filter(u => u.role === "guru").length,
-        siswa: all.filter(u => u.role === "siswa").length,
+        guru: all.filter((u: any) => u.role === "guru").length,
+        siswa: all.filter((u: any) => u.role === "siswa").length,
       });
     });
 

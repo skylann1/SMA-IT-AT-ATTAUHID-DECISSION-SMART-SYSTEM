@@ -23,7 +23,7 @@ export default function GuruAssessments() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [formData, setFormData] = useState<StudentScore>({ studentId: "", studentName: "", scores: {} });
+  const [formData, setFormData] = useState<StudentScore>({ studentId: "", studentName: "", scores: {}, tahunPelajaran: "", semester: "" });
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({ tahunPelajaran: "", semester: "" });
@@ -269,7 +269,7 @@ export default function GuruAssessments() {
   const openAdd = () => {
     const initialScores: Record<string, number> = {};
     criteria.forEach(c => initialScores[c.id] = 0);
-    setFormData({ studentId: "", studentName: "", scores: initialScores });
+    setFormData({ studentId: "", studentName: "", scores: initialScores, tahunPelajaran: "", semester: "" });
     setIsEditing(false);
     setShowModal(true);
   };
@@ -277,7 +277,7 @@ export default function GuruAssessments() {
   const openAddForStudent = (studentId: string, studentName: string) => {
     const initialScores: Record<string, number> = {};
     criteria.forEach(c => initialScores[c.id] = 0);
-    setFormData({ studentId, studentName, scores: initialScores });
+    setFormData({ studentId, studentName, scores: initialScores, tahunPelajaran: "", semester: "" });
     setIsEditing(false);
     setShowModal(true);
   };

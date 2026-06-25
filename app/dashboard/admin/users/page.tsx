@@ -12,7 +12,7 @@ interface UserRecord {
   uid: string;
   name: string;
   email: string;
-  role: "guru" | "siswa";
+  role: "admin" | "guru" | "siswa";
   nis?: string;
   kelas?: string;
   createdAt?: string;
