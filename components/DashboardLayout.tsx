@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { auth, db } from "@/lib/firebase";
+import { useState } from "react";
+import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
-import { collection, onSnapshot, doc, query, where, orderBy, updateDoc, writeBatch, getDocs } from "firebase/firestore";
 import { useAuth } from "@/hooks/useAuth";
 import { usePeriod } from "@/context/PeriodContext";
-import { Notification } from "@/utils/system";
 
 interface NavItem {
   href: string;
@@ -35,42 +33,6 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
   const { userData } = useAuth();
   const { selectedPeriod, setSelectedPeriod, availablePeriods, addPeriod } = usePeriod();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [showNotifs, setShowNotifs] = useState(false);
-
-  useEffect(() => {
-    if (userData?.uid) {
-      const q = query(
-        collection(db, "notifications"),
-        where("userId", "==", userData.uid),
-        orderBy("timestamp", "desc")
-      );
-      const unsub = onSnapshot(q, (snap) => {
-        setNotifications(snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)));
-      });
-      return () => unsub();
-    }
-  }, [userData]);
-
-  const unreadCount = notifications.filter(n => !n.read).length;
-
-  const markAllAsRead = async () => {
-    if (!userData?.uid) return;
-    const batch = writeBatch(db);
-    notifications.filter(n => !n.read).forEach(n => {
-      batch.update(doc(db, "notifications", n.id!), { read: true });
-    });
-    await batch.commit();
-  };
-
-  const clearNotifications = async () => {
-    if (!userData?.uid) return;
-    const batch = writeBatch(db);
-    notifications.forEach(n => {
-      batch.delete(doc(db, "notifications", n.id!));
-    });
-    await batch.commit();
-  };
 
   const adminNav: NavItem[] = [
     { href: "/dashboard/admin",              icon: "📊", label: "Overview" },
@@ -101,98 +63,48 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
     router.push("/auth/login");
   };
 
-  const isActive = (href: string) => pathname === href;
-
   const roleBadgeColor: Record<string, string> = {
-    admin: "bg-purple-100 text-purple-700 border border-purple-200",
-    guru:  "bg-blue-100 text-blue-700 border border-blue-200",
-    siswa: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+    admin: "bg-blue-100 text-blue-800",
+    guru:  "bg-indigo-100 text-indigo-800",
+    siswa: "bg-emerald-100 text-emerald-800",
   };
 
+  const isActive = (path: string) => pathname === path;
+
   const Sidebar = () => (
-    <aside className="flex flex-col h-full p-4 gap-2">
-      <div className="pb-4 mb-4 border-b border-slate-100 flex items-center gap-3">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl overflow-hidden shadow-md group-hover:shadow-lg transition-all border border-slate-100">
-            <img src="/logo-sekolah.jpg" alt="Logo" className="w-full h-full object-cover scale-110" />
-          </div>
+    <aside className="h-full flex flex-col justify-between p-6">
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-3">
+          <img src="/logo-sekolah.jpg" alt="Logo" className="w-10 h-10 rounded-2xl object-cover shadow-md shadow-blue-500/15" />
           <div>
-            <p className="text-sm font-black text-slate-800 leading-none">SPK SMART</p>
-            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mt-1">SMA IT ATTAUHID</p>
+            <h2 className="text-sm font-black bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 uppercase tracking-wider leading-none">SPK SMART</h2>
+            <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5 block">{roleLabelMap[role]}</span>
           </div>
-        </Link>
+        </div>
+
+        <div className="border-b border-slate-100 pb-4">
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 leading-none">Pengguna</p>
+          <p className="text-xs font-black text-slate-700 truncate">{userData?.name || "..."}</p>
+        </div>
       </div>
 
-      <div className="glass rounded-xl p-3 mb-2 flex flex-col gap-1">
-        <p className="text-xs font-semibold text-slate-800 truncate">{userName || "Pengguna"}</p>
-        <span className={`text-[10px] px-2 py-0.5 rounded-full self-start font-bold uppercase tracking-wider ${roleBadgeColor[role] || "bg-slate-100 text-slate-600"}`}>
-          {roleLabelMap[role] || role}
-        </span>
-        {role === "guru" && userData?.kelas && (
-          <span className="text-[8px] font-black text-slate-400 mt-1">WALI KELAS: {userData.kelas}</span>
-        )}
-      </div>
-
-
-
-      <nav className="flex flex-col gap-1 flex-1">
+      <nav className="flex-1 flex flex-col gap-1.5 py-6">
         {navItems.map((item) => (
           <Link
             key={item.href}
             href={item.href}
             onClick={() => setSidebarOpen(false)}
-            className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
               ${isActive(item.href)
-                ? "bg-slate-100 text-primary shadow-sm"
+                ? "bg-blue-50 text-blue-700 shadow-sm"
                 : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
           >
-            <div className="flex items-center gap-3">
-              <span className="text-base">{item.icon}</span>
-              {item.label}
-            </div>
-            {item.badge && item.badge > 0 && (
-              <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
-                {item.badge}
-              </span>
-            )}
+            <span className="text-base">{item.icon}</span>
+            {item.label}
           </Link>
         ))}
       </nav>
-
-      <div className="relative mb-2">
-        <button 
-          onClick={() => {
-            setShowNotifs(!showNotifs);
-            if (!showNotifs) markAllAsRead();
-          }}
-          className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${showNotifs ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-50"}`}
-        >
-          <div className="flex items-center gap-3 text-lg">
-            <span>🔔</span>
-            <span className="text-sm">Notifikasi</span>
-          </div>
-          {unreadCount > 0 && <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">{unreadCount}</span>}
-        </button>
-
-        {showNotifs && (
-          <div className="absolute left-full top-0 ml-2 w-72 bg-white rounded-2xl shadow-2xl border border-slate-100 z-[9999] p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-left-2 duration-200">
-             <div className="flex justify-between items-center pb-2 border-b border-slate-50">
-                <span className="text-xs font-black text-slate-800 uppercase tracking-widest">Pesan</span>
-                <button onClick={clearNotifications} className="text-[10px] text-slate-400 hover:text-rose-500 font-bold">Hapus Semua</button>
-             </div>
-             <div className="max-h-64 overflow-y-auto space-y-2 flex-1">
-                {notifications.map(n => (
-                  <div key={n.id} className={`p-3 rounded-xl border ${n.read ? "bg-white border-slate-50" : "bg-blue-50/30 border-blue-100"} transition-all`}>
-                    <p className="text-xs font-black text-slate-800 leading-tight mb-1">{n.title}</p>
-                    <p className="text-[10px] text-slate-500 leading-relaxed font-medium">{n.message}</p>
-                  </div>
-                ))}
-                {notifications.length === 0 && <p className="text-center py-6 text-slate-300 text-xs italic">Tidak ada notifikasi.</p>}
-             </div>
-          </div>
-        )}
-      </div>
 
       <button
         onClick={handleLogout}

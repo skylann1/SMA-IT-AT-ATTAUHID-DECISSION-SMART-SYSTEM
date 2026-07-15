@@ -57,16 +57,6 @@ export async function createNotification(
   message: string,
   type: "info" | "success" | "warning" | "alert" = "info"
 ) {
-  try {
-    await addDoc(collection(db, "notifications"), {
-      userId,
-      title,
-      message,
-      type,
-      read: false,
-      timestamp: serverTimestamp(),
-    });
-  } catch (error) {
-    console.error("Failed to create notification:", error);
-  }
+  // Notification feature is disabled
+  return;
 }

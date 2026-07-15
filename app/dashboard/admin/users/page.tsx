@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { initializeApp, deleteApp } from "firebase/app";
 import { firebaseConfig, db } from "@/lib/firebase";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
-import { createUserWithEmailAndPassword, getAuth, signOut, sendPasswordResetEmail } from "firebase/auth";
+import { createUserWithEmailAndPassword, getAuth, signOut, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from "firebase/auth";
 import { useRef } from "react";
 import Pagination from "@/components/Pagination";
 
@@ -15,6 +15,7 @@ interface UserRecord {
   role: "admin" | "guru" | "siswa";
   nis?: string;
   kelas?: string;
+  password?: string;
   createdAt?: string;
 }
 
@@ -96,12 +97,39 @@ export default function AdminUsers() {
     let secondaryApp;
     try {
       if (isEditing) {
-        await updateDoc(doc(db, "users", editUid), {
+        const currentRecord = users.find(u => u.uid === editUid);
+        const oldPassword = currentRecord?.password;
+
+        if (form.password) {
+          if (!oldPassword) {
+            throw new Error("Password lama tidak terdeteksi di database. Silakan hapus & buat ulang akun jika perlu mengganti password.");
+          }
+
+          // Initialize secondary app to login as the user
+          const secondaryAppName = `UpdatePassword-${Date.now()}`;
+          secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+          const secondaryAuth = getAuth(secondaryApp);
+          
+          // Sign in as the user
+          const userCred = await signInWithEmailAndPassword(secondaryAuth, form.email, oldPassword);
+          // Update password
+          await updatePassword(userCred.user, form.password);
+          
+          // Sign out
+          await signOut(secondaryAuth);
+        }
+
+        const updateData: any = {
           name: form.name,
           role: form.role,
           nis: form.nis,
           kelas: form.kelas,
-        });
+        };
+        if (form.password) {
+          updateData.password = form.password;
+        }
+
+        await updateDoc(doc(db, "users", editUid), updateData);
       } else {
         // Create secondary app to avoid logging out the admin
         const secondaryAppName = `SecondaryApp-${Date.now()}`;
@@ -116,6 +144,7 @@ export default function AdminUsers() {
           role: form.role,
           nis: form.nis,
           kelas: form.kelas,
+          password: form.password,
           createdAt: serverTimestamp(),
         });
 
@@ -209,6 +238,7 @@ export default function AdminUsers() {
             role: "siswa",
             nis,
             kelas: kelas || "",
+            password,
             createdAt: serverTimestamp(),
           });
 
@@ -358,15 +388,15 @@ export default function AdminUsers() {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Email</label>
                     <input required type="email" disabled className="input-glass w-full opacity-50 cursor-not-allowed" value={form.email} title="Email tidak bisa diubah" />
                   </div>
                   <div>
-                    <button type="button" onClick={() => handleResetPassword(form.email)} className="bg-amber-50 text-amber-600 hover:bg-amber-100 px-4 py-2.5 rounded-xl text-sm font-bold w-full transition-all border border-amber-200">
-                      Kirim Reset Password
-                    </button>
+                    <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Password Baru (Opsional)</label>
+                    <input type="password" minLength={6} className="input-glass w-full" value={form.password}
+                      onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Ketik untuk ubah" />
                   </div>
                 </div>
               )}
