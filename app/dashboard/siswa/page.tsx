@@ -378,9 +378,9 @@ export default function SiswaDashboard() {
                           </p>
                         </div>
                         <div className="text-right">
-                          <span className={`text-[10px] font-black px-3 py-1 rounded-full border shadow-sm ${c.type === "benefit" ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-rose-50 text-rose-600 border-rose-100"}`}>
+                          {/* <span className={`text-[10px] font-black px-3 py-1 rounded-full border shadow-sm ${c.type === "benefit" ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-rose-50 text-rose-600 border-rose-100"}`}>
                             {c.type === "benefit" ? "MEMBANTU" : "MENGURANGI"}
-                          </span>
+                          </span> */}
                         </div>
                       </div>
                       
@@ -411,7 +411,7 @@ export default function SiswaDashboard() {
         </div>
       )}
 
-      {myScore && (
+      {myScore && myResult && (
         <StudentReportModal 
           isOpen={reportOpen}
           onClose={() => setReportOpen(false)}
@@ -420,6 +420,7 @@ export default function SiswaDashboard() {
           scores={myScore.scores}
           criteria={criteria}
           settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester }}
+          smartResult={myResult}
           rank={myRank || 0}
           totalStudents={results.length}
           homeroomTeacherName={homeroomTeacher.name}
