@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { initializeApp, deleteApp } from "firebase/app";
 import { firebaseConfig, db } from "@/lib/firebase";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
-import { createUserWithEmailAndPassword, getAuth, signOut } from "firebase/auth";
+import { createUserWithEmailAndPassword, getAuth, signOut, sendPasswordResetEmail } from "firebase/auth";
 import { useRef } from "react";
 import Pagination from "@/components/Pagination";
 
@@ -140,16 +140,32 @@ export default function AdminUsers() {
     }
   };
 
+  const handleResetPassword = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(getAuth(), email);
+      alert(`Email reset password telah dikirim ke ${email}`);
+    } catch (err: any) {
+      alert("Gagal mengirim email reset password: " + err.message);
+    }
+  };
+
   const handleBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (file.name.endsWith('.xls') || file.name.endsWith('.xlsx')) {
+      alert("Format tidak didukung! Harap simpan file Excel Anda sebagai CSV (.csv) terlebih dahulu (File > Save As > CSV).");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
     setSaving(true);
     setError("");
     const reader = new FileReader();
     reader.onload = async (event) => {
       const text = event.target?.result as string;
-      const lines = text.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+      // Gunakan regex \r?\n untuk mendukung format newline windows dan mac/linux
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
       const dataRows = lines.slice(1);
       
       setImportProgress({ current: 0, total: dataRows.length });
@@ -159,9 +175,19 @@ export default function AdminUsers() {
 
       for (let i = 0; i < dataRows.length; i++) {
         const row = dataRows[i];
-        const [name, nis, kelas, birthday] = row.split(",").map(v => v.trim());
+        // Dukung pemisah koma (Standar) atau titik koma (Excel Indonesia)
+        let cols = row.split(",");
+        if (cols.length < 4 && row.includes(";")) {
+          cols = row.split(";");
+        }
+
+        const name = cols[0]?.trim();
+        const nis = cols[1]?.trim();
+        const kelas = cols[2]?.trim();
+        const birthday = cols[3]?.trim();
         
         if (!name || !nis || !birthday) {
+          console.error("Baris tidak valid, pastikan ada Nama, NIS, dan Tanggal Lahir:", row);
           failCount++;
           continue;
         }
@@ -318,7 +344,7 @@ export default function AdminUsers() {
                 <input required type="text" className="input-glass w-full" value={form.name}
                   onChange={e => setForm({ ...form, name: e.target.value })} placeholder="mis. Ahmad Fauzi" />
               </div>
-              {!isEditing && (
+              {!isEditing ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Email</label>
@@ -329,6 +355,18 @@ export default function AdminUsers() {
                     <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Password</label>
                     <input required type="password" minLength={6} className="input-glass w-full" value={form.password}
                       onChange={e => setForm({ ...form, password: e.target.value })} placeholder="••••••" />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Email</label>
+                    <input required type="email" disabled className="input-glass w-full opacity-50 cursor-not-allowed" value={form.email} title="Email tidak bisa diubah" />
+                  </div>
+                  <div>
+                    <button type="button" onClick={() => handleResetPassword(form.email)} className="bg-amber-50 text-amber-600 hover:bg-amber-100 px-4 py-2.5 rounded-xl text-sm font-bold w-full transition-all border border-amber-200">
+                      Kirim Reset Password
+                    </button>
                   </div>
                 </div>
               )}
@@ -351,7 +389,7 @@ export default function AdminUsers() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-400">Kelas</label>
-                  <select className="input-glass w-full appearance-none" value={form.kelas}
+                  <select required className="input-glass w-full appearance-none" value={form.kelas}
                     onChange={e => setForm({ ...form, kelas: e.target.value })}>
                     <option value="">Pilih Kelas</option>
                     {classes.map(c => (

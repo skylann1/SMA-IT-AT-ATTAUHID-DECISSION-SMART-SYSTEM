@@ -18,6 +18,7 @@ interface StudentReportModalProps {
     tahunPelajaran?: string;
     semester: string;
   };
+  smartResult: SmartResult;
   rank?: number;
   totalStudents?: number;
   homeroomTeacherName?: string;
@@ -32,6 +33,7 @@ export default function StudentReportModal({
   scores: rawScores,
   criteria,
   settings,
+  smartResult,
   rank,
   totalStudents,
   homeroomTeacherName,
@@ -160,8 +162,7 @@ export default function StudentReportModal({
   };
 
   const totalWeight = criteria.reduce((s, c) => s + c.weight, 0);
-  const resultsCalc = calculateSMART(criteria, [{ studentId, studentName, scores: rawScores, tahunPelajaran: settings.tahunPelajaran || "", semester: settings.semester }]);
-  const result = resultsCalc[0];
+  const result = smartResult;
 
   // AI-Driven Recommendations 
   // Focus on identifying the biggest gap between raw score and potential utility

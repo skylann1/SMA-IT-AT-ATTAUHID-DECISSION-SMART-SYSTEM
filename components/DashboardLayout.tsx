@@ -133,40 +133,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
         )}
       </div>
 
-      <div className="glass rounded-xl p-3 mb-4 flex flex-col gap-2 border border-blue-100 bg-blue-50/20">
-        <label className="text-[8px] font-black text-blue-500 uppercase tracking-widest pl-1">Periode Aktif</label>
-        <select
-          value={`${selectedPeriod.tahunPelajaran}|${selectedPeriod.semester}`}
-          onChange={(e) => {
-            const [tahunPelajaran, semester] = e.target.value.split('|');
-            setSelectedPeriod({ tahunPelajaran, semester });
-          }}
-          className="bg-white border-none rounded-lg p-1.5 text-[10px] font-bold text-slate-700 shadow-sm cursor-pointer outline-none focus:ring-1 focus:ring-blue-400"
-        >
-          {availablePeriods.map((p, idx) => (
-            <option key={idx} value={`${p.tahunPelajaran}|${p.semester}`}>
-              {p.tahunPelajaran} {p.semester}
-            </option>
-          ))}
-        </select>
-{role === "admin" && (
-  <button
-    className="ml-2 bg-blue-500 text-white text-xs px-2 py-1 rounded"
-    onClick={async () => {
-      const tahun = prompt("Tahun Pelajaran (e.g., 2024/2025)");
-      const semester = prompt("Semester (Ganjil/Genap)");
-      if (tahun && semester) {
-        await addPeriod({ tahunPelajaran: tahun, semester });
-      }
-    }}
-  >
-    Tambah Periode
-  </button>
-)}
-        {selectedPeriod.tahunPelajaran !== "2024/2025" && (
-           <span className="text-[8px] font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full self-start animate-pulse">ARCHIVE MODE</span>
-        )}
-      </div>
+
 
       <nav className="flex flex-col gap-1 flex-1">
         {navItems.map((item) => (

@@ -183,89 +183,6 @@ export default function GuruAssessments() {
     }
   };
 
-  const handleCSVImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !teacherClass) return;
-
-    setLoading(true);
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const text = event.target?.result as string;
-      const lines = text.split("\n").map(l => l.trim()).filter(l => l.length > 0);
-      
-      // Expected header: StudentID,StudentName,Criteria1,Criteria2...
-      // e.g. UID,NAMA,c1,c2,c3,c4,c5
-      const header = lines[0].split(",").map(h => h.trim());
-      const dataRows = lines.slice(1);
-
-      let successCount = 0;
-      let errorCount = 0;
-
-      for (const row of dataRows) {
-        const values = row.split(",").map(v => v.trim());
-        const sid = values[0];
-        const sname = values[1];
-
-        // Check if student belongs to this class
-        const studentObj = students.find(s => s.uid === sid);
-        if (!studentObj) {
-          console.warn(`Student ${sid} not found in class ${teacherClass}`);
-          errorCount++;
-          continue;
-        }
-
-        const newScores: Record<string, number> = {};
-        criteria.forEach((c, idx) => {
-          // values[2] is first criteria score
-          const scoreVal = parseFloat(values[idx + 2]);
-          if (!isNaN(scoreVal)) {
-            newScores[c.id] = Math.min(100, Math.max(0, scoreVal));
-          }
-        });
-
-        try {
-          const yearId = settings.tahunPelajaran.replace("/", "-");
-          const docId = `${sid}_${yearId}_${settings.semester}`;
-          const docRef = doc(db, "scores", docId);
-          await setDoc(docRef, {
-            studentId: sid,
-            studentName: sname,
-            tahunPelajaran: settings.tahunPelajaran,
-            semester: settings.semester,
-            scores: newScores,
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-
-          await createNotification(sid, "Impor Nilai Massal", `Nilai Anda telah diperbarui melalui impor data sekolah.`, "info");
-          successCount++;
-        } catch (err) {
-          console.error(`Error importing ${sid}:`, err);
-          errorCount++;
-        }
-      }
-
-      await createAuditLog(userData?.uid || "unknown", userData?.name || "Guru", "BULK_IMPORT", teacherClass, `Kelas ${teacherClass}`, `Success: ${successCount}, Failed: ${errorCount}`);
-      
-      alert(`Impor selesai!\nBerhasil: ${successCount}\nGagal/Lewati: ${errorCount}`);
-      setLoading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    };
-    reader.readAsText(file);
-  };
-
-  const downloadCSVSample = () => {
-    const headers = ["StudentID", "StudentName", ...criteria.map(c => c.name)];
-    const sampleRows = students.slice(0, 3).map(s => [s.uid, s.name, ...criteria.map(() => "0")].join(","));
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...sampleRows].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Format_Impor_Nilai_${teacherClass}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   const openAdd = () => {
     const initialScores: Record<string, number> = {};
     criteria.forEach(c => initialScores[c.id] = 0);
@@ -321,23 +238,6 @@ export default function GuruAssessments() {
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap justify-end gap-3">
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                className="hidden" 
-                accept=".csv" 
-                onChange={handleCSVImport} 
-              />
-              <button onClick={downloadCSVSample} className="text-[10px] font-bold text-blue-600 hover:text-blue-700 underline px-2 transition-all">
-                📥 Unduh Format CSV
-              </button>
-              <button 
-                onClick={() => fileInputRef.current?.click()}
-                disabled={criteria.length === 0 || !teacherClass}
-                className="bg-white border-2 border-slate-200 text-slate-500 hover:border-blue-500 hover:text-blue-600 px-4 py-2 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                📁 Impor CSV
-              </button>
               <button onClick={openAdd} disabled={criteria.length === 0 || !teacherClass}
                 className="btn-primary self-start sm:self-auto disabled:opacity-50 disabled:cursor-not-allowed text-xs py-2">
                 + Input Nilai Baru

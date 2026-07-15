@@ -151,7 +151,6 @@ export default function RankingViewer() {
                         <td className="p-6">
                            <div className="flex flex-col">
                               <span className="text-base font-black text-slate-800 group-hover:text-blue-600 transition-colors">{r.studentName}</span>
-                              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter mt-0.5">ID: {r.studentId}</span>
                            </div>
                         </td>
                         <td className="p-6 text-center">

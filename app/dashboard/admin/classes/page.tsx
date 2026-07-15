@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
-import { collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp, writeBatch, query, where, getDocs } from "firebase/firestore";
 import Pagination from "@/components/Pagination";
 
 interface ClassRecord {
@@ -18,6 +18,9 @@ export default function AdminClasses() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editId, setEditId] = useState("");
+  const [oldName, setOldName] = useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
@@ -33,20 +36,71 @@ export default function AdminClasses() {
     return () => unsub();
   }, []);
 
+  const openAdd = () => {
+    setName("");
+    setIsEditing(false);
+    setEditId("");
+    setOldName("");
+    setError("");
+    setShowModal(true);
+  };
+
+  const openEdit = (c: ClassRecord) => {
+    setName(c.name);
+    setOldName(c.name);
+    setEditId(c.id);
+    setIsEditing(true);
+    setError("");
+    setShowModal(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     setError("");
     try {
-      // create a clean ID from the name (e.g. "XII-MIPA 1" -> "xii-mipa-1")
-      const classId = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-      await setDoc(doc(db, "classes", classId), {
-        name: name.trim(),
-        createdAt: serverTimestamp(),
-      });
+      const newName = name.trim();
+      const newClassId = newName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+      
+      if (isEditing) {
+        const batch = writeBatch(db);
+        
+        if (newClassId !== editId) {
+          batch.delete(doc(db, "classes", editId));
+          batch.set(doc(db, "classes", newClassId), {
+            name: newName,
+            createdAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(doc(db, "classes", editId), { name: newName });
+        }
+
+        if (oldName !== newName) {
+          const uSnap = await getDocs(query(collection(db, "users"), where("kelas", "==", oldName)));
+          uSnap.docs.forEach(d => {
+            batch.update(d.ref, { kelas: newName });
+          });
+
+          const sSnap = await getDocs(query(collection(db, "scores"), where("kelas", "==", oldName)));
+          sSnap.docs.forEach(d => {
+            batch.update(d.ref, { kelas: newName });
+          });
+        }
+
+        await batch.commit();
+      } else {
+        await setDoc(doc(db, "classes", newClassId), {
+          name: newName,
+          createdAt: serverTimestamp(),
+        });
+      }
+      
       setShowModal(false);
       setName("");
+      setIsEditing(false);
+      setEditId("");
+      setOldName("");
     } catch (err: any) {
       setError(err.message || "Gagal menyimpan kelas");
     } finally {
@@ -55,8 +109,7 @@ export default function AdminClasses() {
   };
 
   const handleDelete = async (id: string, className: string) => {
-    if (confirm(`Hapus kelas "${className}"?`)) {
-      await deleteDoc(doc(db, "classes", id));
+    if (confirm(`Hapus kelas "${className}"? Catatan: Siswa di kelas ini harus diatur ulang kelasnya secara manual.`)) {
       await deleteDoc(doc(db, "classes", id));
     }
   };
@@ -73,7 +126,7 @@ export default function AdminClasses() {
             <h1 className="text-2xl font-bold text-slate-800">🏫 Manajemen Kelas</h1>
             <p className="text-slate-500 text-sm">Kelola daftar kelas untuk menetapkan siswa</p>
           </div>
-          <button onClick={() => setShowModal(true)} className="btn-primary self-start sm:self-auto">+ Tambah Kelas</button>
+          <button onClick={openAdd} className="btn-primary self-start sm:self-auto">+ Tambah Kelas</button>
         </div>
 
         {/* Table */}
@@ -92,7 +145,8 @@ export default function AdminClasses() {
                 {paginatedData.map(c => (
                   <tr key={c.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                     <td className="p-4 font-semibold text-slate-700">{c.name}</td>
-                    <td className="p-4">
+                    <td className="p-4 flex gap-2">
+                      <button onClick={() => openEdit(c)} className="text-sm bg-slate-100 text-slate-600 hover:bg-slate-200 px-3 py-1 rounded-lg transition-colors border border-slate-200">Edit</button>
                       <button onClick={() => handleDelete(c.id, c.name)} className="text-sm bg-rose-100 text-rose-600 hover:bg-rose-200 px-3 py-1 rounded-lg transition-colors">Hapus</button>
                     </td>
                   </tr>
@@ -116,7 +170,7 @@ export default function AdminClasses() {
         <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
           <div className="glass-card p-8 w-full max-w-sm bg-white border border-slate-200 shadow-2xl animate-in fade-in zoom-in duration-200">
             <h3 className="text-2xl font-bold mb-6 text-slate-800 bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600">
-              Tambah Kelas
+              {isEditing ? "Edit Kelas" : "Tambah Kelas"}
             </h3>
             {error && (
               <div className="bg-rose-50 border border-rose-100 text-rose-600 text-sm p-3 rounded-xl mb-6">

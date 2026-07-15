@@ -80,33 +80,38 @@ export default function GuruDashboard() {
     return () => { unsubC(); unsubS(); };
   }, [selectedPeriod]);
 
+  const classScores = scores.filter(s => s.kelas === guruClass);
+
   useEffect(() => {
-    if (criteria.length && scores.length && guruClass) {
-      const classScores = scores.filter(s => s.kelas === guruClass);
+    if (criteria.length && classScores.length && guruClass) {
       const r = calculateSMART(criteria, classScores);
       setResults(r);
     }
-  }, [criteria, scores, guruClass]);
+  }, [criteria, classScores, guruClass]);
 
   const totalWeight = criteria.reduce((s, c) => s + c.weight, 0);
 
   // Count how many students have ALL criteria filled
-  const completeCount = scores.filter(s =>
+  const completeCount = classScores.filter(s =>
     criteria.every(c => s.scores[c.id] !== undefined)
   ).length;
 
-  const completionPct = scores.length > 0
-    ? Math.round((completeCount / scores.length) * 100)
+  const completionPct = classScores.length > 0
+    ? Math.round((completeCount / classScores.length) * 100)
     : 0;
 
   return (
-    <div className="fade-in space-y-8">
+    <div className="fade-in space-y-6">
+      {/* Header Profile */}
       <div className="flex flex-col md:flex-row gap-6">
-        <div className="flex-1 glass-card p-6 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20">
-          <h1 className="text-2xl font-extrabold">Halo, {guruName}! 👋</h1>
-          <p className="text-slate-500 text-sm mt-1">Input dan kelola nilai siswa melalui menu di bawah ini.</p>
+        <div className="glass-card p-6 md:p-10 flex-1 relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none group-hover:bg-blue-500/20 transition-all duration-700" />
+          <h1 className="text-3xl font-black text-slate-800 mb-2 tracking-tight">Selamat Datang, Guru!</h1>
+          <p className="text-slate-500 max-w-md leading-relaxed">
+            Kelola penilaian kelas <span className="font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">{guruClass || "..."}</span> Anda dan pastikan semua nilai sudah diinput untuk periode aktif.
+          </p>
         </div>
-
+        
         {/* Teacher Signature Profile */}
         <div className="glass-card p-6 flex flex-col items-center gap-4 border border-blue-500/20 w-full md:w-80">
             <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Tanda Tangan Saya</h3>
@@ -128,17 +133,17 @@ export default function GuruDashboard() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Total Siswa Dinilai" value={scores.length} icon="🎓" color="blue" />
+        <StatCard title="Total Siswa Dinilai" value={classScores.length} icon="🎓" color="blue" />
         <StatCard title="Nilai Lengkap" value={completeCount} subtitle={`${completionPct}% complete`} icon="✅" color="green" />
         <StatCard title="Kriteria Aktif" value={criteria.length} icon="⚖️" color="purple" />
       </div>
 
       {/* Completion bar */}
-      {scores.length > 0 && (
+      {classScores.length > 0 && (
         <div className="glass-card p-5">
           <div className="flex justify-between text-sm mb-2">
             <span className="font-medium">Progress Pengisian Nilai</span>
-            <span className="text-slate-500">{completeCount} / {scores.length} siswa</span>
+            <span className="text-slate-500">{completeCount} / {classScores.length} siswa</span>
           </div>
           <div className="w-full bg-slate-50 border border-slate-200 rounded-full h-3">
             <div className="bg-gradient-to-r from-blue-500 to-cyan-500 h-3 rounded-full transition-all duration-500"

@@ -143,7 +143,7 @@ export default function GuruRanking() {
                   <th className="p-4 text-center no-print">Aksi</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="print:hidden">
                 {paginatedResults.map((r, localIdx) => {
                   const idx = (currentPage - 1) * ITEMS_PER_PAGE + localIdx;
                   return (
@@ -152,7 +152,6 @@ export default function GuruRanking() {
                       <td className="p-4 text-xl font-black">{medalIcon(idx)}</td>
                       <td className="p-4">
                       <p className="font-bold text-slate-800">{r.studentName}</p>
-                      <p className="text-[10px] text-slate-400 no-print">{r.studentId}</p>
                     </td>
                     <td className="p-4 text-center">
                       <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
@@ -194,6 +193,16 @@ export default function GuruRanking() {
                    </tr>
                 )}
               </tbody>
+              <tbody className="hidden print:!table-row-group">
+                {results.map((r, idx) => (
+                    <tr key={r.studentId} className="border-b border-slate-100">
+                      <td className="p-4 font-black">{idx + 1}</td>
+                      <td className="p-4 font-bold text-slate-800">{r.studentName}</td>
+                      <td className="p-4 text-center">{teacherClass}</td>
+                      <td className="p-4 text-right font-black">{r.finalScore.toFixed(4)}</td>
+                    </tr>
+                ))}
+              </tbody>
             </table>
             <Pagination 
               currentPage={currentPage} 
@@ -230,8 +239,9 @@ export default function GuruRanking() {
           studentName={reportModal.student.studentName}
           scores={processedScores.find(s => s.studentId === reportModal.student.studentId)?.scores || {}}
           criteria={criteria}
-          settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester }}
-          rank={results.findIndex(r => r.studentId === reportModal.student.studentId) + 1}
+          settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester } as any}
+          smartResult={reportModal.student}
+          rank={results.findIndex(r => r.studentId === reportModal.student!.studentId) + 1}
           totalStudents={results.length}
           homeroomTeacherName={teacherName}
           teacherSignatureUrl={teacherSignature}

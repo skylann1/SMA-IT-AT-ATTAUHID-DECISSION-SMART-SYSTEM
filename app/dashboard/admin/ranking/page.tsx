@@ -164,7 +164,7 @@ export default function AdminRanking() {
                   <th className="p-4 text-center no-print">Sertifikat</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="print:hidden">
                 {paginatedResults.map((r, localIdx) => {
                   const idx = (currentPage - 1) * ITEMS_PER_PAGE + localIdx;
                   return (
@@ -173,7 +173,6 @@ export default function AdminRanking() {
                       <td className="p-4 text-xl font-black">{medalIcon(idx)}</td>
                       <td className="p-4">
                       <p className="font-bold text-slate-800">{r.studentName}</p>
-                      <p className="text-[10px] text-slate-400 no-print">{r.studentId}</p>
                     </td>
                     <td className="p-4 text-center">
                       <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
@@ -211,9 +210,21 @@ export default function AdminRanking() {
                 )})}
                 {paginatedResults.length === 0 && (
                   <tr>
-                     <td colSpan={5} className="p-10 text-center text-slate-400">Belum ada data nilai di kelas ini.</td>
+                    <td colSpan={5} className="p-10 text-center text-slate-400 text-sm">
+                      Belum ada data ranking untuk periode ini.
+                    </td>
                   </tr>
                 )}
+              </tbody>
+              <tbody className="hidden print:!table-row-group">
+                {results.map((r, idx) => (
+                    <tr key={r.studentId} className="border-b border-slate-100">
+                      <td className="p-4 font-black">{idx + 1}</td>
+                      <td className="p-4 font-bold text-slate-800">{r.studentName}</td>
+                      <td className="p-4 text-center">{processedScores.find(s => s.studentId === r.studentId)?.kelas || ""}</td>
+                      <td className="p-4 text-right font-black">{r.finalScore.toFixed(4)}</td>
+                    </tr>
+                ))}
               </tbody>
             </table>
             <Pagination 
@@ -252,7 +263,8 @@ export default function AdminRanking() {
           scores={processedScores.find(s => s.studentId === reportModal.student.studentId)?.scores || {}}
           criteria={criteria}
           settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester }}
-          rank={results.findIndex(r => r.studentId === reportModal.student.studentId) + 1}
+          smartResult={reportModal.student}
+          rank={results.findIndex(r => r.studentId === reportModal.student!.studentId) + 1}
           totalStudents={results.length}
           homeroomTeacherName={waliKelasMap[processedScores.find(s => s.studentId === reportModal.student.studentId)?.kelas || ""]?.name || ""}
           teacherSignatureUrl={waliKelasMap[processedScores.find(s => s.studentId === reportModal.student.studentId)?.kelas || ""]?.signatureUrl || ""}
