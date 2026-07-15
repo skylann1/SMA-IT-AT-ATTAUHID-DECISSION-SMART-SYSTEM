@@ -98,11 +98,17 @@ export default function AdminUsers() {
     try {
       if (isEditing) {
         const currentRecord = users.find(u => u.uid === editUid);
-        const oldPassword = currentRecord?.password;
+        let oldPassword = currentRecord?.password;
 
         if (form.password) {
           if (!oldPassword) {
-            throw new Error("Password lama tidak terdeteksi di database. Silakan hapus & buat ulang akun jika perlu mengganti password.");
+            const typedOldPassword = window.prompt(
+              `Password saat ini untuk "${form.email}" tidak tercatat di database (pengguna lama).\n\nSilakan masukkan password saat ini agar sistem dapat mengubahnya:`
+            );
+            if (!typedOldPassword) {
+              throw new Error("Password saat ini diperlukan untuk mengubah password pengguna lama.");
+            }
+            oldPassword = typedOldPassword;
           }
 
           // Initialize secondary app to login as the user
