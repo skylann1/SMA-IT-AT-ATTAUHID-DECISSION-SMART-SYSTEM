@@ -84,7 +84,7 @@ export function calculateSMART(
   // Find min and max for each criterion
   const minMax: Record<string, { min: number; max: number }> = {};
   normalizedCriteria.forEach(c => {
-    const scores = assessments.map(a => a.scores[c.id] ?? 0);
+    const scores = assessments.map(a => (a.scores && a.scores[c.id]) ?? 0);
     minMax[c.id] = {
       min: Math.min(...scores),
       max: Math.max(...scores)
@@ -96,7 +96,7 @@ export function calculateSMART(
     const utilities: Record<string, number> = {};
 
     normalizedCriteria.forEach((c) => {
-      const rawScore = assessment.scores[c.id] ?? 0;
+      const rawScore = (assessment.scores && assessment.scores[c.id]) ?? 0;
       const { min, max } = minMax[c.id];
       let u = 0;
 

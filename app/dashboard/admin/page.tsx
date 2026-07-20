@@ -87,7 +87,7 @@ export default function AdminOverview() {
 
   // 2. Group by Criteria
   const criteriaStats = criteria.map(c => {
-    const totalRaw = scores.reduce((sum, s) => sum + (s.scores[c.id] || 0), 0);
+    const totalRaw = scores.reduce((sum, s) => sum + (s.scores ? (s.scores[c.id] || 0) : 0), 0);
     const avg = scores.length > 0 ? (totalRaw / scores.length) : 0;
     return { name: c.name, value: avg };
   });

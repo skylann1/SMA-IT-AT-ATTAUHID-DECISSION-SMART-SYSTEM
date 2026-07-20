@@ -366,7 +366,7 @@ export default function SiswaDashboard() {
               <h3 className="font-bold mb-8 text-slate-400 text-[10px] uppercase tracking-[0.3em]">Detail Analisis SMART</h3>
               <div className="space-y-6">
                 {criteria.map(c => {
-                  const rawScore = myScore.scores[c.id];
+                  const rawScore = myScore.scores ? myScore.scores[c.id] : undefined;
                   const utility = myResult?.utilities[c.id];
                   return (
                     <div key={c.id} className="relative p-6 bg-slate-50/50 border border-slate-100 rounded-3xl hover:bg-white hover:shadow-xl transition-all duration-300 group">
@@ -417,7 +417,7 @@ export default function SiswaDashboard() {
           onClose={() => setReportOpen(false)}
           studentId={siswaId || ""}
           studentName={siswaName}
-          scores={myScore.scores}
+          scores={myScore.scores || {}}
           criteria={criteria}
           settings={{ ...settings, tahunPelajaran: selectedPeriod.tahunPelajaran, semester: selectedPeriod.semester }}
           smartResult={myResult}
@@ -427,6 +427,7 @@ export default function SiswaDashboard() {
           teacherSignatureUrl={homeroomTeacher.signatureUrl}
         />
       )}
+
 
       {myScore && myResult && (
         <CertificateModal 

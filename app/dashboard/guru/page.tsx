@@ -93,7 +93,7 @@ export default function GuruDashboard() {
 
   // Count how many students have ALL criteria filled
   const completeCount = classScores.filter(s =>
-    criteria.every(c => s.scores[c.id] !== undefined)
+    criteria.every(c => s.scores && s.scores[c.id] !== undefined)
   ).length;
 
   const completionPct = classScores.length > 0

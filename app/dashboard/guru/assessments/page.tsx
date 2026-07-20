@@ -29,6 +29,7 @@ export default function GuruAssessments() {
   const [settings, setSettings] = useState({ tahunPelajaran: "", semester: "" });
   const [selectedPeriod, setSelectedPeriod] = useState({ tahunPelajaran: "", semester: "" });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
 
   const [currentPageScores, setCurrentPageScores] = useState(1);
   const [currentPageVerif, setCurrentPageVerif] = useState(1);
@@ -261,13 +262,13 @@ export default function GuruAssessments() {
                 </thead>
                 <tbody>
                   {paginatedScores.map(s => {
-                    const hasScores = Object.keys(s.scores).length > 0;
+                    const hasScores = s.scores && Object.keys(s.scores).length > 0;
                     return (
                     <tr key={s.studentId} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
                       <td className="p-4 font-semibold text-slate-700">{s.studentName}</td>
                       {criteria.map(c => (
                         <td key={c.id} className="p-4 text-slate-600 font-bold">
-                          {s.scores[c.id] !== undefined ? s.scores[c.id] : <span className="opacity-30">—</span>}
+                          {s.scores && s.scores[c.id] !== undefined ? s.scores[c.id] : <span className="opacity-30">—</span>}
                         </td>
                       ))}
                       <td className="p-4 flex gap-2">
