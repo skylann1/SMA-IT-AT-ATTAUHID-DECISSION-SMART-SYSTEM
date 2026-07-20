@@ -7,6 +7,7 @@ import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimest
 import { createUserWithEmailAndPassword, getAuth, signOut, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from "firebase/auth";
 import { useRef } from "react";
 import Pagination from "@/components/Pagination";
+import * as XLSX from "xlsx";
 
 interface UserRecord {
   uid: string;
@@ -188,96 +189,93 @@ export default function AdminUsers() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.name.endsWith('.xls') || file.name.endsWith('.xlsx')) {
-      alert("Format tidak didukung! Harap simpan file Excel Anda sebagai CSV (.csv) terlebih dahulu (File > Save As > CSV).");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
-
     setSaving(true);
     setError("");
     const reader = new FileReader();
     reader.onload = async (event) => {
-      const text = event.target?.result as string;
-      // Gunakan regex \r?\n untuk mendukung format newline windows dan mac/linux
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-      const dataRows = lines.slice(1);
-      
-      setImportProgress({ current: 0, total: dataRows.length });
-
-      let successCount = 0;
-      let failCount = 0;
-
-      for (let i = 0; i < dataRows.length; i++) {
-        const row = dataRows[i];
-        // Dukung pemisah koma (Standar) atau titik koma (Excel Indonesia)
-        let cols = row.split(",");
-        if (cols.length < 4 && row.includes(";")) {
-          cols = row.split(";");
-        }
-
-        const name = cols[0]?.trim();
-        const nis = cols[1]?.trim();
-        const kelas = cols[2]?.trim();
-        const birthday = cols[3]?.trim();
+      try {
+        const data = event.target?.result;
+        const workbook = XLSX.read(data, { type: "array" });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        // Parse rows as array of arrays
+        const rows = XLSX.utils.sheet_to_json<any[]>(worksheet, { header: 1 });
         
-        if (!name || !nis || !birthday) {
-          console.error("Baris tidak valid, pastikan ada Nama, NIS, dan Tanggal Lahir:", row);
-          failCount++;
-          continue;
+        // Skip header
+        const dataRows = rows.slice(1).filter(r => r && r.length >= 4 && r[0]);
+
+        setImportProgress({ current: 0, total: dataRows.length });
+
+        let successCount = 0;
+        let failCount = 0;
+
+        for (let i = 0; i < dataRows.length; i++) {
+          const row = dataRows[i];
+          const name = String(row[0] || "").trim();
+          const nis = String(row[1] || "").trim();
+          const kelas = String(row[2] || "").trim();
+          const birthday = String(row[3] || "").trim();
+          
+          if (!name || !nis || !birthday) {
+            console.error("Baris tidak valid, pastikan ada Nama, NIS, dan Tanggal Lahir:", row);
+            failCount++;
+            continue;
+          }
+
+          const email = `${nis}@it-attauhid.sch.id`;
+          const password = birthday;
+
+          let secondaryApp;
+          try {
+            const secondaryAppName = `Bulk-${Date.now()}-${i}`;
+            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+            const secondaryAuth = getAuth(secondaryApp);
+            
+            const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+            
+            await setDoc(doc(db, "users", cred.user.uid), {
+              name,
+              email,
+              role: "siswa",
+              nis,
+              kelas: kelas || "",
+              password,
+              createdAt: serverTimestamp(),
+            });
+
+            await signOut(secondaryAuth);
+            successCount++;
+          } catch (err) {
+            console.error(`Error creating ${name}:`, err);
+            failCount++;
+          } finally {
+            if (secondaryApp) await deleteApp(secondaryApp);
+            setImportProgress({ current: i + 1, total: dataRows.length });
+          }
         }
 
-        const email = `${nis}@it-attauhid.sch.id`;
-        const password = birthday; // User requested birthday as password
-
-        let secondaryApp;
-        try {
-          const secondaryAppName = `Bulk-${Date.now()}-${i}`;
-          secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-          const secondaryAuth = getAuth(secondaryApp);
-          
-          const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
-          
-          await setDoc(doc(db, "users", cred.user.uid), {
-            name,
-            email,
-            role: "siswa",
-            nis,
-            kelas: kelas || "",
-            password,
-            createdAt: serverTimestamp(),
-          });
-
-          await signOut(secondaryAuth);
-          successCount++;
-        } catch (err) {
-          console.error(`Error creating ${name}:`, err);
-          failCount++;
-        } finally {
-          if (secondaryApp) await deleteApp(secondaryApp);
-          setImportProgress({ current: i + 1, total: dataRows.length });
-        }
+        alert(`Impor Massal Selesai!\nBerhasil: ${successCount}\nGagal: ${failCount}`);
+      } catch (err) {
+        console.error("Gagal membaca file Excel:", err);
+        alert("Gagal membaca file Excel. Pastikan format sesuai dengan sample.");
+      } finally {
+        setSaving(false);
+        setImportProgress({ current: 0, total: 0 });
+        if (fileInputRef.current) fileInputRef.current.value = "";
       }
-
-      alert(`Impor Massal Selesai!\nBerhasil: ${successCount}\nGagal: ${failCount}`);
-      setSaving(false);
-      setImportProgress({ current: 0, total: 0 });
-      if (fileInputRef.current) fileInputRef.current.value = "";
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
-  const downloadSampleCSV = () => {
+  const downloadSampleExcel = () => {
     const headers = ["Nama", "NIS", "Kelas", "TanggalLahir_DDMMYYYY"];
-    const sample = ["Budi Santoso,12345,XII-IPA-1,12052005", "Siti Aminah,12346,XII-IPS-2,30012006"];
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...sample].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Sample_Impor_Siswa.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const sample1 = ["Budi Santoso", "12345", "XII-IPA-1", "12052005"];
+    const sample2 = ["Siti Aminah", "12346", "XII-IPS-2", "30012006"];
+    
+    const ws = XLSX.utils.aoa_to_sheet([headers, sample1, sample2]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Siswa");
+    XLSX.writeFile(wb, "Sample_Impor_Siswa.xlsx");
   };
 
   return (
@@ -290,10 +288,10 @@ export default function AdminUsers() {
             <p className="text-slate-500 text-sm">Kelola akun Guru dan Siswa dalam sistem</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-             <input type="file" ref={fileInputRef} onChange={handleBulkImport} className="hidden" accept=".csv" />
-             <button onClick={downloadSampleCSV} className="text-[10px] font-bold text-blue-600 underline">Sample CSV</button>
+             <input type="file" ref={fileInputRef} onChange={handleBulkImport} className="hidden" accept=".csv, .xls, .xlsx" />
+             <button onClick={downloadSampleExcel} className="text-[10px] font-bold text-blue-600 underline">Sample Excel</button>
              <button onClick={() => fileInputRef.current?.click()} className="bg-white border border-slate-200 text-slate-500 hover:text-blue-600 px-4 py-2 rounded-xl text-xs font-bold transition-all">
-                📁 Impor Massal (CSV)
+                📁 Impor Massal (Excel/CSV)
              </button>
              <button onClick={openAdd} className="btn-primary self-start sm:self-auto">+ Tambah Pengguna</button>
           </div>
