@@ -80,15 +80,15 @@ export default function AdminSettings() {
         backupData[colName] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       }
 
-      const json = JSON.stringify(backupData, null, 2);
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Backup-SPK-${new Date().toISOString().split("T")[0]}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const XLSX = await import("xlsx");
+      const wb = XLSX.utils.book_new();
+
+      for (const [colName, data] of Object.entries(backupData)) {
+        const ws = XLSX.utils.json_to_sheet(data.length ? data : [{ id: "No Data" }]);
+        XLSX.utils.book_append_sheet(wb, ws, colName.substring(0, 31));
+      }
+
+      XLSX.writeFile(wb, `Backup-SPK-${new Date().toISOString().split("T")[0]}.xlsx`);
     } catch (err) {
       console.error(err);
       alert("Gagal melakukan backup.");
@@ -105,14 +105,25 @@ export default function AdminSettings() {
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
-        const data = JSON.parse(event.target?.result as string);
+        const XLSX = await import("xlsx");
+        const data = new Uint8Array(event.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: "array" });
+        
+        const backupData: Record<string, any[]> = {};
+        for (const sheetName of workbook.SheetNames) {
+          backupData[sheetName] = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+        }
+
         const batch = writeBatch(db);
 
-        for (const [colName, docs] of Object.entries(data)) {
+        for (const [colName, docs] of Object.entries(backupData)) {
           if (!Array.isArray(docs)) continue;
           docs.forEach((docData: any) => {
+            if (docData.id === "No Data") return;
             const { id, ...rest } = docData;
-            batch.set(doc(db, colName, id), rest);
+            if (id) {
+               batch.set(doc(db, colName, String(id)), rest);
+            }
           });
         }
 
@@ -126,54 +137,9 @@ export default function AdminSettings() {
         if (e.target) e.target.value = "";
       }
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
-  const handleMigrateData = async () => {
-    if (!confirm("Fitur ini akan memperbaiki data nilai lama agar muncul di sistem baru (Periode Saat Ini). Lanjutkan?")) return;
-    
-    setSaving(true);
-    try {
-      const scoresSnap = await getDocs(collection(db, "scores"));
-      const batch = writeBatch(db);
-      let count = 0;
-
-      for (const d of scoresSnap.docs) {
-        const data = d.data();
-        const isLegacyId = !d.id.includes("_");
-        const missingFields = !data.tahunPelajaran || !data.semester;
-
-        if (isLegacyId || missingFields) {
-          const studentId = data.studentId || d.id;
-          const yearId = settings.tahunPelajaran.replace("/", "-");
-          const newDocId = `${studentId}_${yearId}_${settings.semester}`;
-          
-          batch.set(doc(db, "scores", newDocId), {
-            ...data,
-            studentId,
-            tahunPelajaran: settings.tahunPelajaran,
-            semester: settings.semester,
-            updatedAt: new Date().toISOString()
-          });
-
-          if (isLegacyId) batch.delete(doc(db, "scores", d.id));
-          count++;
-        }
-      }
-
-      if (count > 0) {
-        await batch.commit();
-        alert(`Berhasil memulihkan ${count} data nilai! Silahkan cek dashboard.`);
-      } else {
-        alert("Tidak ada data lama yang perlu diperbaiki.");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Gagal melakukan migrasi data.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleInitSystem = async () => {
     const confirmText = prompt("PERINGATAN KERAS: Tindakan ini akan menghapus SELURUH DATA (Siswa, Nilai, Kriteria, Kelas, Periode, dll) kecuali akun Anda saat ini.\n\nKetik 'HAPUS' untuk melanjutkan:");
@@ -182,17 +148,17 @@ export default function AdminSettings() {
     setSaving(true);
     try {
       const collectionsToClear = ["criteria", "scores", "notifications", "audit_logs", "classes", "periods", "users"];
-      
+
       for (const colName of collectionsToClear) {
         const snap = await getDocs(collection(db, colName));
         const batch = writeBatch(db);
-        
+
         snap.docs.forEach(d => {
           // Protection: Don't delete the current admin user document
           if (colName === "users" && d.id === user?.uid) return;
           batch.delete(d.ref);
         });
-        
+
         await batch.commit();
       }
 
@@ -215,7 +181,7 @@ export default function AdminSettings() {
       });
 
       alert("Sistem berhasil diinisialisasi ke kondisi awal (0)!");
-      window.location.reload(); 
+      window.location.reload();
     } catch (err) {
       console.error(err);
       alert("Gagal melakukan inisialisasi sistem.");
@@ -252,7 +218,7 @@ export default function AdminSettings() {
         currentApp = initializeApp(firebaseConfig, secondaryAppName);
         const secAuth = getAuth(currentApp);
         const guruEmail = `wali.${classId}@it-attauhid.sch.id`;
-        
+
         try {
           let guruUid = "";
           try {
@@ -281,14 +247,14 @@ export default function AdminSettings() {
         const criteriaSnap = await getDocs(collection(db, "criteria"));
         const criteriaIds = criteriaSnap.docs.map(d => d.id);
         const yearId = settings.tahunPelajaran.replace("/", "-");
-        
+
         const studentBatch = writeBatch(db);
         for (let i = 1; i <= 25; i++) {
           const nis = `${classId.replace(/[^0-9]/g, '')}${String(i).padStart(2, '0')}${Math.floor(Math.random() * 1000)}`;
           const firstName = userNames[Math.floor(Math.random() * userNames.length)];
           const lastName = userNames[Math.floor(Math.random() * userNames.length)];
           const studentDocId = `dummy-siswa-${nis}`;
-          
+
           studentBatch.set(doc(db, "users", studentDocId), {
             name: `${firstName} ${lastName} (Dummy)`,
             email: `siswa.${nis}@it-attauhid.sch.id`,
@@ -324,7 +290,7 @@ export default function AdminSettings() {
       const testAppName = "Seed-TestStudent";
       currentApp = initializeApp(firebaseConfig, testAppName);
       const testAuth = getAuth(currentApp);
-      
+
       try {
         let testUid = "";
         try {
@@ -343,7 +309,7 @@ export default function AdminSettings() {
           kelas: "X-A MIPA",
           createdAt: serverTimestamp()
         });
-        
+
         const criteriaSnap = await getDocs(collection(db, "criteria"));
         const criteriaIds = criteriaSnap.docs.map(d => d.id);
         if (criteriaIds.length > 0) {
@@ -415,24 +381,24 @@ export default function AdminSettings() {
             </div>
 
             <div className="pt-2">
-               <label className="block text-xs font-bold uppercase tracking-wider mb-2 text-slate-400">✍️ Tanda Tangan Kepala Sekolah</label>
-               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center gap-4">
-                  <div className="relative w-32 h-16 bg-white rounded-xl border border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
-                    {settings.headmasterSignature ? (
-                      <Image src={settings.headmasterSignature} alt="Signature" fill className="object-contain" />
-                    ) : (
-                      <span className="text-[8px] text-slate-300 font-bold uppercase">BELUM ADA</span>
-                    )}
-                    {uploadingSig && <div className="absolute inset-0 bg-white/80 flex items-center justify-center"><div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>}
-                  </div>
-                  <label className="cursor-pointer">
-                    <input type="file" className="hidden" accept="image/*" onChange={handleSignatureUpload} disabled={uploadingSig} />
-                    <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest bg-white px-3 py-1.5 rounded-lg border border-blue-100 hover:bg-blue-50 transition-all">
-                      {uploadingSig ? "Mengunggah..." : settings.headmasterSignature ? "Ganti Tanda Tangan" : "Unggah"}
-                    </span>
-                  </label>
-               </div>
-               <p className="text-[9px] text-slate-400 mt-1 italic">Gunakan PNG transparan untuk hasil terbaik di piagam.</p>
+              <label className="block text-xs font-bold uppercase tracking-wider mb-2 text-slate-400">✍️ Tanda Tangan Kepala Sekolah</label>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center gap-4">
+                <div className="relative w-32 h-16 bg-white rounded-xl border border-dashed border-slate-200 flex items-center justify-center overflow-hidden">
+                  {settings.headmasterSignature ? (
+                    <Image src={settings.headmasterSignature} alt="Signature" fill className="object-contain" />
+                  ) : (
+                    <span className="text-[8px] text-slate-300 font-bold uppercase">BELUM ADA</span>
+                  )}
+                  {uploadingSig && <div className="absolute inset-0 bg-white/80 flex items-center justify-center"><div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>}
+                </div>
+                <label className="cursor-pointer">
+                  <input type="file" className="hidden" accept="image/*" onChange={handleSignatureUpload} disabled={uploadingSig} />
+                  <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest bg-white px-3 py-1.5 rounded-lg border border-blue-100 hover:bg-blue-50 transition-all">
+                    {uploadingSig ? "Mengunggah..." : settings.headmasterSignature ? "Ganti Tanda Tangan" : "Unggah"}
+                  </span>
+                </label>
+              </div>
+              <p className="text-[9px] text-slate-400 mt-1 italic">Gunakan PNG transparan untuk hasil terbaik di piagam.</p>
             </div>
 
             <div>
@@ -488,57 +454,42 @@ export default function AdminSettings() {
         </div>
 
 
-        <div className="glass-card p-6 border-l-4 border-l-amber-500 bg-amber-50/10">
-          <div className="flex justify-between items-start mb-4">
-             <div>
-                <h3 className="text-sm font-bold text-amber-600 uppercase tracking-tight">🛠️ Perbaikan Arsitektur Data</h3>
-                <p className="text-slate-500 text-xs">Klik tombol ini jika nilai siswa "Hilang" setelah update sistem.</p>
-             </div>
-          </div>
-          <button 
-            onClick={handleMigrateData} 
-            disabled={saving} 
-            className="w-full bg-amber-500 text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-amber-100 hover:bg-amber-600 active:scale-[0.98] transition-all"
-          >
-            {saving ? "Memproses Arsitektur..." : "⚡ MULAI PEMULIHAN DATA"}
-          </button>
-          <p className="mt-3 text-[9px] text-slate-400 italic text-center">Data akan dipindahkan ke periode: {settings.tahunPelajaran} ({settings.semester})</p>
-        </div>
+
 
         <div className="glass-card p-6 border-l-4 border-l-blue-500">
           <div className="flex justify-between items-start mb-4">
-             <div>
-                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-tight">💾 Backup & Pemulihan</h3>
-                <p className="text-slate-500 text-xs">Unduh semua data sistem untuk cadangan aman.</p>
-             </div>
-             <button onClick={handleExport} disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-black shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
-                EKSPOR JSON
-             </button>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 uppercase tracking-tight">💾 Backup & Pemulihan</h3>
+              <p className="text-slate-500 text-xs">Unduh semua data sistem untuk cadangan aman.</p>
+            </div>
+            <button onClick={handleExport} disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-black shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
+              EKSPOR XLSX
+            </button>
           </div>
           <div className="pt-4 border-t border-slate-100">
-             <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-200 rounded-2xl cursor-pointer hover:border-blue-400 hover:bg-blue-50/10 transition-all">
-                <input type="file" className="hidden" accept=".json" onChange={handleRestore} />
-                <span className="text-[10px] font-black text-slate-400">PILIH FILE BACKUP UNTUK RESTORE</span>
-             </label>
+            <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-200 rounded-2xl cursor-pointer hover:border-blue-400 hover:bg-blue-50/10 transition-all">
+              <input type="file" className="hidden" accept=".xlsx" onChange={handleRestore} />
+              <span className="text-[10px] font-black text-slate-400">PILIH FILE BACKUP XLSX UNTUK RESTORE</span>
+            </label>
           </div>
         </div>
 
         <div className="glass-card p-6 border-l-4 border-l-rose-500 bg-rose-50/30">
           <h3 className="text-sm font-bold text-rose-600 mb-2 uppercase tracking-tight">⚠️ Zona Bahaya</h3>
           <p className="text-slate-600 text-xs mb-3">Tindakan di bawah ini bersifat permanen dan tidak dapat dibatalkan.</p>
-          <button 
+          <button
             onClick={handleInitSystem}
             disabled={saving}
             className="w-full bg-rose-500 text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-rose-100 hover:bg-rose-600 active:scale-[0.98] transition-all"
           >
             {saving ? "SEDANG INISIALISASI..." : "🗑️ INISIALISASI SISTEM DARI 0"}
           </button>
-          <button 
+          <button
             onClick={handleSeedDummyData}
             disabled={saving}
             className="w-full mt-3 bg-amber-100 text-amber-700 border border-amber-200 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-200 transition-all font-mono"
           >
-             {saving ? "MEMPROSES DATA DUMMY..." : "🎁 POPULASI 9 KELAS DUMMY (DEV ONLY)"}
+            {saving ? "MEMPROSES DATA DUMMY..." : "🎁 POPULASI 9 KELAS DUMMY (DEV ONLY)"}
           </button>
           <p className="mt-3 text-[9px] text-slate-400 italic text-center">Menghapus: Kriteria, Nilai, Kelas, Periode, & User.</p>
         </div>
