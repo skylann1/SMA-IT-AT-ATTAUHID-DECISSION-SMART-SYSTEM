@@ -5,9 +5,7 @@ import { initializeApp, deleteApp } from "firebase/app";
 import { firebaseConfig, db } from "@/lib/firebase";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { createUserWithEmailAndPassword, getAuth, signOut, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from "firebase/auth";
-import { useRef } from "react";
 import Pagination from "@/components/Pagination";
-import * as XLSX from "xlsx";
 
 interface UserRecord {
   uid: string;
@@ -36,8 +34,6 @@ export default function AdminUsers() {
   const [filterRole, setFilterRole] = useState<"all" | "guru" | "siswa">("all");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [importProgress, setImportProgress] = useState({ current: 0, total: 0 });
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -185,99 +181,6 @@ export default function AdminUsers() {
     }
   };
 
-  const handleBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setSaving(true);
-    setError("");
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const data = event.target?.result;
-        const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        // Parse rows as array of arrays
-        const rows = XLSX.utils.sheet_to_json<any[]>(worksheet, { header: 1 });
-        
-        // Skip header
-        const dataRows = rows.slice(1).filter(r => r && r.length >= 4 && r[0]);
-
-        setImportProgress({ current: 0, total: dataRows.length });
-
-        let successCount = 0;
-        let failCount = 0;
-
-        for (let i = 0; i < dataRows.length; i++) {
-          const row = dataRows[i];
-          const name = String(row[0] || "").trim();
-          const nis = String(row[1] || "").trim();
-          const kelas = String(row[2] || "").trim();
-          const birthday = String(row[3] || "").trim();
-          
-          if (!name || !nis || !birthday) {
-            console.error("Baris tidak valid, pastikan ada Nama, NIS, dan Tanggal Lahir:", row);
-            failCount++;
-            continue;
-          }
-
-          const email = `${nis}@it-attauhid.sch.id`;
-          const password = birthday;
-
-          let secondaryApp;
-          try {
-            const secondaryAppName = `Bulk-${Date.now()}-${i}`;
-            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-            const secondaryAuth = getAuth(secondaryApp);
-            
-            const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
-            
-            await setDoc(doc(db, "users", cred.user.uid), {
-              name,
-              email,
-              role: "siswa",
-              nis,
-              kelas: kelas || "",
-              password,
-              createdAt: serverTimestamp(),
-            });
-
-            await signOut(secondaryAuth);
-            successCount++;
-          } catch (err) {
-            console.error(`Error creating ${name}:`, err);
-            failCount++;
-          } finally {
-            if (secondaryApp) await deleteApp(secondaryApp);
-            setImportProgress({ current: i + 1, total: dataRows.length });
-          }
-        }
-
-        alert(`Impor Massal Selesai!\nBerhasil: ${successCount}\nGagal: ${failCount}`);
-      } catch (err) {
-        console.error("Gagal membaca file Excel:", err);
-        alert("Gagal membaca file Excel. Pastikan format sesuai dengan sample.");
-      } finally {
-        setSaving(false);
-        setImportProgress({ current: 0, total: 0 });
-        if (fileInputRef.current) fileInputRef.current.value = "";
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  };
-
-  const downloadSampleExcel = () => {
-    const headers = ["Nama", "NIS", "Kelas", "TanggalLahir_DDMMYYYY"];
-    const sample1 = ["Budi Santoso", "12345", "XII-IPA-1", "12052005"];
-    const sample2 = ["Siti Aminah", "12346", "XII-IPS-2", "30012006"];
-    
-    const ws = XLSX.utils.aoa_to_sheet([headers, sample1, sample2]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Siswa");
-    XLSX.writeFile(wb, "Sample_Impor_Siswa.xlsx");
-  };
-
   return (
     <div className="relative">
       <div className="fade-in space-y-6">
@@ -288,11 +191,6 @@ export default function AdminUsers() {
             <p className="text-slate-500 text-sm">Kelola akun Guru dan Siswa dalam sistem</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-             <input type="file" ref={fileInputRef} onChange={handleBulkImport} className="hidden" accept=".csv, .xls, .xlsx" />
-             <button onClick={downloadSampleExcel} className="text-[10px] font-bold text-blue-600 underline">Sample Excel</button>
-             <button onClick={() => fileInputRef.current?.click()} className="bg-white border border-slate-200 text-slate-500 hover:text-blue-600 px-4 py-2 rounded-xl text-xs font-bold transition-all">
-                📁 Impor Massal (Excel/CSV)
-             </button>
              <button onClick={openAdd} className="btn-primary self-start sm:self-auto">+ Tambah Pengguna</button>
           </div>
         </div>

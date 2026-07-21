@@ -76,7 +76,7 @@ export default function AdminAssessments() {
                   <td className="p-4 font-medium">{s.studentName}</td>
                   {criteria.map(c => (
                     <td key={c.id} className="p-4 text-slate-600">
-                      {s.scores[c.id] !== undefined ? s.scores[c.id] : <span className="text-slate-800/30">—</span>}
+                      {s.scores && s.scores[c.id] !== undefined ? s.scores[c.id] : <span className="text-slate-800/30">—</span>}
                     </td>
                   ))}
                 </tr>
